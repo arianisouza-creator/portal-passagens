@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <style>
     :root{
       --bg:#e8eaee; --card:#fff; --line:#e4e7ec; --line-2:#eef0f3;
@@ -784,6 +785,7 @@
           <button class="toplink" data-p-view="kpi">KPI</button>
           <button class="toplink" data-p-view="pontos">Pontos</button>
           <button class="toplink" data-p-view="cotacao">Cotacao</button>
+          <button class="toplink" data-p-view="mobilizacao">Mobilizacao</button>
         </div>
 
         <div class="view on" id="pview-overview">
@@ -1244,6 +1246,7 @@
               <label>Data de volta<input name="dataVolta" type="date"></label>
               <label>Horario de ida<input name="horarioIda" placeholder="Ex.: 20:59"></label>
               <label>Horario de volta<input name="horarioVolta" placeholder="Ex.: 12:20"></label>
+              <label>Horario de chegada<input name="horarioChegada" placeholder="Ex.: 08:30"></label>
               <label>Companhia<input name="companhia" placeholder="Ex.: LATAM"></label>
               <label>Localizador<input name="localizador" placeholder="Ex.: ZHVOGT"></label>
               <label>Numero do pedido<input name="numeroPedido" placeholder="Ex.: 110766"></label>
@@ -1394,6 +1397,33 @@
         </div>
         <div class="view" id="pview-cotacao">
           <iframe id="cotacaoFrame" title="Cotacao de passagens" style="width:100%;height:900px;border:0;display:block;background:transparent" data-src="/cotacao/?embed=1"></iframe>
+        </div>
+        <div class="view" id="pview-mobilizacao">
+          <style>
+            .mob-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin:6px 0 16px}
+            .mob-bar label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5b6475}
+            .mob-bar input,.mob-bar select{height:36px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:#fff;font:inherit}
+            .mob-obra{border:1px solid var(--line);border-radius:12px;background:#fff;padding:14px 16px;margin-bottom:12px}
+            .mob-obra-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+            .mob-obra-head h3{margin:0;font-size:15px}
+            .mob-obra-head span{color:#5b6475;font-size:13px}
+            .mob-pax{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line-2);font-size:14px}
+            .mob-pax small{color:#5b6475}
+            .mob-vazio{padding:28px;text-align:center;color:#5b6475;border:1px dashed var(--line);border-radius:12px;background:#fff}
+          </style>
+          <div class="hero">
+            <h1>Mobilizacao do dia</h1>
+            <p>Passagens de mobilizacao compradas por obra, com o horario de chegada de cada colaborador. Clique em Atualizar agora para buscar as compras mais recentes na API.</p>
+          </div>
+          <div class="mob-bar">
+            <label>Data da compra<input type="date" id="mobData"></label>
+            <label>Tipo<select id="mobTipo"></select></label>
+            <button class="ghost" type="button" id="mobHoje">Hoje</button>
+            <button class="ghost" type="button" id="mobAtualizar">Atualizar agora</button>
+            <button class="primary" type="button" id="mobZip">Baixar PDF de todas as obras (ZIP)</button>
+            <span id="mobStamp" style="font-size:12px;color:#5b6475"></span>
+          </div>
+          <div id="mobLista"></div>
         </div>
         <div class="view" id="pview-pontos">
           <div class="pts-herorow">
@@ -2034,6 +2064,7 @@ AMAURI BARROSO DE MOURA"></textarea>
         <label>Data de volta<input name="dataVolta" type="date"></label>
         <label>Horario de ida<input name="horarioIda" placeholder="Ex.: 20:59"></label>
         <label>Horario de volta<input name="horarioVolta" placeholder="Ex.: 12:20"></label>
+              <label>Horario de chegada<input name="horarioChegada" placeholder="Ex.: 08:30"></label>
         <label>Companhia<input name="companhia" placeholder="Ex.: LATAM"></label>
         <label>Localizador<input name="localizador" placeholder="Ex.: ZHVOGT"></label>
         <label>Valor aprovado<input name="valorAprovado" placeholder="Ex.: 18000,00"></label>
@@ -2268,7 +2299,7 @@ AMAURI BARROSO DE MOURA"></textarea>
       document.querySelector(`.toplink[data-p-view="${viewName}"]`).classList.add('on');
       document.getElementById(`pview-${viewName}`).classList.add('on');
       const pMonthbar = document.getElementById('pMonthbar');
-      if (pMonthbar) pMonthbar.style.display = viewName === 'cotacao' ? 'none' : '';
+      if (pMonthbar) pMonthbar.style.display = (viewName === 'cotacao' || viewName === 'mobilizacao') ? 'none' : '';
       if (viewName === 'cotacao') {
         const frame = document.getElementById('cotacaoFrame');
         if (frame && !frame.getAttribute('src')) frame.setAttribute('src', frame.dataset.src);
@@ -3141,6 +3172,7 @@ AMAURI BARROSO DE MOURA"></textarea>
           dataVolta: item.dataVolta ?? item.data_volta ?? item.data_ida_volta ?? '',
           horarioIda: item.horarioIda ?? item.horario_ida ?? '',
           horarioVolta: item.horarioVolta ?? item.horario_volta ?? '',
+          horarioChegada: item.horarioChegada ?? item.horario_chegada ?? '',
           companhia: item.companhia || '',
           localizador: item.localizador || '',
           numeroPedido: item.numeroPedido ?? item.numero_pedido ?? '',
@@ -5531,6 +5563,7 @@ AMAURI BARROSO DE MOURA"></textarea>
       const dataVolta = normalizeDateValue(complement.dataVolta || item.data_ida_volta || item.data_chegada || '');
       const horarioIda = complement.horarioIda || compra.horario_trajeto_inicio || '';
       const horarioVolta = complement.horarioVolta || compra.horario_trajeto_fim || '';
+      const horarioChegada = complement.horarioChegada || item.horario_chegada || '';
       const pagoConfirmado = parseBool(complement.pagoConfirmado);
       const observacao = complement.observacaoInterna || item.observacao || '';
       const excluida = parseBool(complement.excluida ?? complement.deleted ?? false);
@@ -5560,6 +5593,7 @@ AMAURI BARROSO DE MOURA"></textarea>
         dataVolta,
         horarioIda,
         horarioVolta,
+        horarioChegada,
         pagoConfirmado,
         observacao,
         excluida,
@@ -5589,6 +5623,7 @@ AMAURI BARROSO DE MOURA"></textarea>
         'destino',
         'horario_ida',
         'horario_volta',
+        'horario_chegada',
         'valor_aprovado',
         'valor_pago',
         'observacao'
@@ -6074,6 +6109,7 @@ AMAURI BARROSO DE MOURA"></textarea>
               <div class="ditem"><span>Data de volta</span><input name="dataVolta" type="date" value="${escapeHtml(row.dataVolta || '')}"></div>
               <div class="ditem"><span>Horario de ida</span><input name="horarioIda" value="${escapeHtml(row.horarioIda || '')}"></div>
               <div class="ditem"><span>Horario de volta</span><input name="horarioVolta" value="${escapeHtml(row.horarioVolta || '')}"></div>
+              <div class="ditem"><span>Horario de chegada</span><input name="horarioChegada" value="${escapeHtml(row.horarioChegada || '')}"></div>
               <div class="ditem"><span>Companhia</span><input name="companhia" value="${escapeHtml(row.companhia || '')}"></div>
               <div class="ditem"><span>Localizador</span><input name="localizador" value="${escapeHtml(row.localizador || '')}"></div>
               <div class="ditem"><span>Valor pago</span><input name="valorPago" value="${escapeHtml(row.valorPago == null ? '' : String(row.valorPago).replace('.', ','))}"></div>
@@ -6097,6 +6133,7 @@ AMAURI BARROSO DE MOURA"></textarea>
             <div class="ditem"><span>Data de volta</span><b>${formatDate(row.dataVolta)}</b></div>
             <div class="ditem"><span>Horario de ida</span><b>${valueText(row.horarioIda)}</b></div>
             <div class="ditem"><span>Horario de volta</span><b>${valueText(row.horarioVolta)}</b></div>
+            <div class="ditem"><span>Horario de chegada</span><b>${valueText(row.horarioChegada)}</b></div>
             <div class="ditem"><span>Companhia</span><b>${valueText(row.companhia)}</b></div>
             <div class="ditem"><span>Origem</span><b>${valueText(row.origem)}</b></div>
             <div class="ditem"><span>Destino</span><b>${valueText(row.destino)}</b></div>
@@ -6959,6 +6996,10 @@ AMAURI BARROSO DE MOURA"></textarea>
       const currentMonth = currentPassagensMonth();
       const currentYear = currentPassagensYear();
       const activeView = passagensCurrentView || 'overview';
+      if (activeView === 'mobilizacao') {
+        renderMobilizacao();
+        return;
+      }
 
       if (activeView === 'pontos') {
         renderPontos();
@@ -7055,6 +7096,10 @@ AMAURI BARROSO DE MOURA"></textarea>
       const currentMonth = currentPassagensMonth();
       const currentYear = currentPassagensYear();
       const activeView = passagensCurrentView || 'overview';
+      if (activeView === 'mobilizacao') {
+        renderMobilizacao();
+        return;
+      }
       const overviewData = passagensOverviewData(allRows, currentMonth);
       const { monthRows, todayRows, totalPaidMonth, totalSavingsMonth, byObra, byMode, savingsByObra } = overviewData;
 
@@ -7829,6 +7874,7 @@ AMAURI BARROSO DE MOURA"></textarea>
         dataVolta: formData.dataVolta || '',
         horarioIda: formData.horarioIda || '',
         horarioVolta: formData.horarioVolta || '',
+        horarioChegada: formData.horarioChegada || '',
         companhia: formData.companhia || '',
         localizador: formData.localizador || '',
         valorAprovado: formData.valorAprovado || '',
@@ -7854,6 +7900,7 @@ AMAURI BARROSO DE MOURA"></textarea>
         row.destino = formData.destino || row.destino || '';
         row.horario_ida = formData.horarioIda || row.horario_ida || '';
         row.horario_volta = formData.horarioVolta || row.horario_volta || '';
+        row.horario_chegada = formData.horarioChegada || row.horario_chegada || '';
         row.valor_aprovado = formData.valorAprovado || row.valor_aprovado || '';
         row.valor_pago = formData.valorPago || row.valor_pago || '';
         row.observacao = formData.observacaoInterna || row.observacao || '';
@@ -8423,6 +8470,117 @@ AMAURI BARROSO DE MOURA"></textarea>
         refreshProtectedViews();
       });
     });
+
+    // ---------------------------------------------------------------- Mobilizacao
+    const MOB_TIPO_PADRAO = 'mobilizacao';
+    function mobTipoKey(row) {
+      return norm(row.tipo || row.motivo || (row.compra && row.compra.tipo) || '').trim();
+    }
+    function mobHora(value) {
+      const m = String(value || '').match(/(\d{1,2})\s*[:hH]\s*(\d{2})/);
+      return m ? `${m[1].padStart(2, '0')}:${m[2]}` : '';
+    }
+    function mobLinhas() {
+      const dataSel = document.getElementById('mobData').value || todayKey();
+      const tipoSel = document.getElementById('mobTipo').value || MOB_TIPO_PADRAO;
+      const todos = allPassagensData().filter(r => normalizeDateValue(r.dataCompra) === dataSel);
+      const rows = todos.filter(r => mobTipoKey(r) === tipoSel);
+      const grupos = new Map();
+      rows.forEach(r => {
+        const obra = String(r.nome_obra || 'SEM OBRA').trim().toUpperCase() || 'SEM OBRA';
+        if (!grupos.has(obra)) grupos.set(obra, []);
+        grupos.get(obra).push(r);
+      });
+      const lista = [...grupos.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([obra, itens]) => ({
+        obra,
+        itens: itens.sort((a, b) => String(a.nome_colab || '').localeCompare(String(b.nome_colab || ''))).map(r => {
+          const hora = mobHora(r.horarioChegada);
+          const dia = r.dataIda ? formatDate(r.dataIda).slice(0, 5) : '';
+          return {
+            nome: String(r.nome_colab || r.nome || '-').trim().toUpperCase(),
+            texto: hora ? `CHEGADA ${hora}${dia ? ' DO DIA ' + dia : ''}` : `CHEGADA NAO INFORMADA${dia ? ' (VIAGEM EM ' + dia + ')' : ''}`
+          };
+        })
+      }));
+      return { dataSel, lista, todos };
+    }
+    function mobTitulo(n) { return `${n} ${n === 1 ? 'PASSAGEM COMPRADA' : 'PASSAGENS COMPRADAS'}`; }
+    function renderMobilizacao() {
+      const inp = document.getElementById('mobData');
+      if (!inp.value) inp.value = todayKey();
+      const sel = document.getElementById('mobTipo');
+      const tipos = new Map();
+      allPassagensData().forEach(r => { const k = mobTipoKey(r); if (k) tipos.set(k, String(r.tipo || r.motivo || k).trim()); });
+      if (!tipos.has(MOB_TIPO_PADRAO)) tipos.set(MOB_TIPO_PADRAO, 'Mobilizacao');
+      const atual = sel.value || MOB_TIPO_PADRAO;
+      sel.innerHTML = [...tipos.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([k, label]) => `<option value="${escapeHtml(k)}">${escapeHtml(label)}</option>`).join('');
+      sel.value = tipos.has(atual) ? atual : MOB_TIPO_PADRAO;
+      const { dataSel, lista } = mobLinhas();
+      const total = lista.reduce((n, g) => n + g.itens.length, 0);
+      document.getElementById('mobStamp').textContent = `${total} passagem(ns) em ${lista.length} obra(s) | atualizado ${new Date().toLocaleTimeString('pt-BR')}`;
+      document.getElementById('mobZip').disabled = !lista.length;
+      document.getElementById('mobLista').innerHTML = lista.length ? lista.map((g, i) => `
+        <div class="mob-obra">
+          <div class="mob-obra-head">
+            <h3>${escapeHtml(g.obra)} - ${mobTitulo(g.itens.length)}</h3>
+            <button class="ghost" type="button" data-mob-pdf="${i}">Baixar PDF</button>
+          </div>
+          ${g.itens.map(p => `<div class="mob-pax"><b>${escapeHtml(p.nome)}</b><small>${escapeHtml(p.texto)}</small></div>`).join('')}
+        </div>`).join('') : `<div class="mob-vazio">Nenhuma passagem de mobilizacao comprada em ${formatDate(dataSel)}.</div>`;
+    }
+    function mobGerarPdf(grupo, dataSel) {
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+      const dataTxt = formatDate(dataSel);
+      let y = 20;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(90, 100, 117);
+      doc.text(`MSE ENGENHARIA | MOBILIZACAO - COMPRAS DE ${dataTxt}`, 15, y); y += 12;
+      doc.setFontSize(18); doc.setTextColor(20, 30, 50);
+      doc.text(grupo.obra, 15, y); y += 9;
+      doc.setFontSize(13); doc.text(mobTitulo(grupo.itens.length), 15, y); y += 10;
+      doc.setDrawColor(210, 215, 225); doc.line(15, y, 195, y); y += 8;
+      doc.setFontSize(12);
+      grupo.itens.forEach(p => {
+        if (y > 275) { doc.addPage(); y = 20; }
+        doc.setFont('helvetica', 'bold'); doc.text(p.nome, 15, y);
+        doc.setFont('helvetica', 'normal'); doc.text(p.texto, 195, y, { align: 'right' });
+        y += 8;
+      });
+      doc.setFontSize(9); doc.setTextColor(120, 128, 145);
+      doc.text(`Gerado em ${new Date().toLocaleString('pt-BR')}`, 15, 288);
+      return doc;
+    }
+    function mobNomeArquivo(obra, dataSel) {
+      return `Mobilizacao_${norm(obra).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase()}_${dataSel}.pdf`;
+    }
+    document.addEventListener('click', event => {
+      const btn = event.target.closest('[data-mob-pdf]');
+      if (!btn) return;
+      const { dataSel, lista } = mobLinhas();
+      const g = lista[Number(btn.dataset.mobPdf)];
+      if (g) mobGerarPdf(g, dataSel).save(mobNomeArquivo(g.obra, dataSel));
+    });
+    document.getElementById('mobZip').addEventListener('click', async () => {
+      const { dataSel, lista } = mobLinhas();
+      if (!lista.length) return;
+      const zip = new JSZip();
+      lista.forEach(g => zip.file(mobNomeArquivo(g.obra, dataSel), mobGerarPdf(g, dataSel).output('arraybuffer')));
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = `Mobilizacao_${dataSel}.zip`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    });
+    ['mobData', 'mobTipo'].forEach(id => document.getElementById(id).addEventListener('change', renderMobilizacao));
+    document.getElementById('mobHoje').addEventListener('click', () => { document.getElementById('mobData').value = todayKey(); renderMobilizacao(); });
+    document.getElementById('mobAtualizar').addEventListener('click', async () => {
+      try { if (typeof syncPassagensData === 'function' && passagensApiToken) await syncPassagensData(); } catch (e) { /* segue com o que ja esta carregado */ }
+      invalidatePassagensDataCache(); renderMobilizacao();
+    });
+    window.setInterval(() => {
+      if (passagensCurrentView !== 'mobilizacao' || document.hidden) return;
+      invalidatePassagensDataCache(); renderMobilizacao();
+    }, 60000);
+
     document.querySelectorAll('.toplink[data-p-view]').forEach(button => {
       button.addEventListener('click', () => {
         openPassagensView(button.dataset.pView);
@@ -8581,6 +8739,7 @@ AMAURI BARROSO DE MOURA"></textarea>
         dataVolta: formData.dataVolta || '',
         horarioIda: formData.horarioIda || '',
         horarioVolta: formData.horarioVolta || '',
+        horarioChegada: formData.horarioChegada || '',
         companhia: formData.companhia || '',
         localizador: formData.localizador || '',
         numeroPedido: formData.numeroPedido || '',
