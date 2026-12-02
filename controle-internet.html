@@ -5563,7 +5563,8 @@ AMAURI BARROSO DE MOURA"></textarea>
       const dataVolta = normalizeDateValue(complement.dataVolta || item.data_ida_volta || item.data_chegada || '');
       const horarioIda = complement.horarioIda || compra.horario_trajeto_inicio || '';
       const horarioVolta = complement.horarioVolta || compra.horario_trajeto_fim || '';
-      const horarioChegada = complement.horarioChegada || item.horario_chegada || '';
+      const horarioChegada = complement.horarioChegada || item.horario_chegada || compra.horario_chegada || item.horario_trajeto_fim || compra.horario_trajeto_fim || '';
+      const dataChegada = normalizeDateValue(complement.dataChegada || item.data_chegada || compra.data_chegada || '');
       const pagoConfirmado = parseBool(complement.pagoConfirmado);
       const observacao = complement.observacaoInterna || item.observacao || '';
       const excluida = parseBool(complement.excluida ?? complement.deleted ?? false);
@@ -5594,6 +5595,7 @@ AMAURI BARROSO DE MOURA"></textarea>
         horarioIda,
         horarioVolta,
         horarioChegada,
+        dataChegada,
         pagoConfirmado,
         observacao,
         excluida,
@@ -8495,8 +8497,11 @@ AMAURI BARROSO DE MOURA"></textarea>
         obra,
         itens: itens.sort((a, b) => String(a.nome_colab || '').localeCompare(String(b.nome_colab || ''))).map(r => {
           const hora = mobHora(r.horarioChegada);
-          const dia = r.dataIda ? formatDate(r.dataIda).slice(0, 5) : '';
+          const diaRef = r.dataChegada || r.dataIda;
+          const dia = diaRef ? formatDate(diaRef).slice(0, 5) : '';
           return {
+            hora,
+            dia,
             nome: String(r.nome_colab || r.nome || '-').trim().toUpperCase(),
             texto: hora ? `CHEGADA ${hora}${dia ? ' DO DIA ' + dia : ''}` : `CHEGADA NAO INFORMADA${dia ? ' (VIAGEM EM ' + dia + ')' : ''}`
           };
@@ -8531,23 +8536,73 @@ AMAURI BARROSO DE MOURA"></textarea>
     function mobGerarPdf(grupo, dataSel) {
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+      const NAVY = [11, 42, 91], CINZA = [91, 100, 117], LINHA = [223, 227, 236], FUNDO = [247, 249, 252];
+      const AMBAR_BG = [253, 233, 201], AMBAR = [180, 83, 9];
+      const X0 = 13.8, X1 = 199.4, W = X1 - X0;
       const dataTxt = formatDate(dataSel);
-      let y = 20;
-      doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(90, 100, 117);
-      doc.text(`MSE ENGENHARIA | MOBILIZACAO - COMPRAS DE ${dataTxt}`, 15, y); y += 12;
-      doc.setFontSize(18); doc.setTextColor(20, 30, 50);
-      doc.text(grupo.obra, 15, y); y += 9;
-      doc.setFontSize(13); doc.text(mobTitulo(grupo.itens.length), 15, y); y += 10;
-      doc.setDrawColor(210, 215, 225); doc.line(15, y, 195, y); y += 8;
-      doc.setFontSize(12);
-      grupo.itens.forEach(p => {
-        if (y > 275) { doc.addPage(); y = 20; }
-        doc.setFont('helvetica', 'bold'); doc.text(p.nome, 15, y);
-        doc.setFont('helvetica', 'normal'); doc.text(p.texto, 195, y, { align: 'right' });
-        y += 8;
+      const lateral = () => { doc.setFillColor(...NAVY); doc.rect(0, 0, 3.7, 297, 'F'); };
+      const cabecalho = () => {
+        lateral();
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...NAVY);
+        doc.text('MSE ENGENHARIA', X0, 15);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(122, 132, 153);
+        doc.text('RELATORIO DIARIO | MOBILIZACAO', X0, 19.5);
+        doc.setFontSize(9); doc.setTextColor(...CINZA);
+        doc.text('Compras do dia', X1, 13, { align: 'right' });
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(20, 33, 61);
+        doc.text(dataTxt, X1, 20, { align: 'right' });
+      };
+      cabecalho();
+      let y = 36;
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(20, 33, 61);
+      const titulo = doc.splitTextToSize(grupo.obra, W);
+      doc.text(titulo, X0, y);
+      y += titulo.length * 7 + 3;
+      // resumo
+      const infoOk = grupo.itens.filter(p => p.hora).length;
+      const kw = (W - 4) / 2;
+      [[grupo.itens.length, grupo.itens.length === 1 ? 'PASSAGEM COMPRADA' : 'PASSAGENS COMPRADAS'],
+       [infoOk, infoOk === 1 ? 'CHEGADA INFORMADA' : 'CHEGADAS INFORMADAS']].forEach(([n, rot], i) => {
+        const kx = X0 + i * (kw + 4);
+        doc.setFillColor(...FUNDO); doc.setDrawColor(...LINHA); doc.setLineWidth(0.25);
+        doc.roundedRect(kx, y, kw, 17, 2.5, 2.5, 'FD');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(...NAVY);
+        doc.text(String(n), kx + 4.5, y + 9);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...CINZA);
+        doc.text(rot, kx + 4.5, y + 14);
       });
-      doc.setFontSize(9); doc.setTextColor(120, 128, 145);
-      doc.text(`Gerado em ${new Date().toLocaleString('pt-BR')}`, 15, 288);
+      y += 17 + 8;
+      // cartoes
+      const CH = 19, BW = 30;
+      grupo.itens.forEach(p => {
+        if (y + CH > 278) { doc.addPage(); cabecalho(); y = 32; }
+        const sem = !p.hora;
+        doc.setFillColor(255, 255, 255); doc.setDrawColor(...LINHA); doc.setLineWidth(0.25);
+        doc.roundedRect(X0, y, W, CH, 2.5, 2.5, 'FD');
+        doc.setFillColor(...(sem ? AMBAR_BG : NAVY));
+        doc.roundedRect(X0, y, BW + 3, CH, 2.5, 2.5, 'F');
+        doc.setFillColor(...(sem ? AMBAR_BG : NAVY));
+        doc.rect(X0 + BW - 3, y, 6.5, CH, 'F');
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(sem ? 11 : 17);
+        doc.setTextColor(...(sem ? AMBAR : [255, 255, 255]));
+        doc.text(sem ? 's/ hora' : p.hora, X0 + BW / 2, y + 9.5, { align: 'center' });
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(6.5);
+        doc.text('CHEGADA', X0 + BW / 2, y + 14.5, { align: 'center' });
+        doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(20, 33, 61);
+        doc.text(p.nome, X0 + BW + 7, y + 9, { maxWidth: W - BW - 12 });
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...CINZA);
+        doc.text(p.dia ? `Chegada em ${p.dia}` : 'Data de chegada nao informada', X0 + BW + 7, y + 14.5);
+        y += CH + 4;
+      });
+      const total = doc.getNumberOfPages();
+      const gerado = new Date().toLocaleString('pt-BR');
+      for (let i = 1; i <= total; i++) {
+        doc.setPage(i);
+        doc.setDrawColor(...LINHA); doc.setLineWidth(0.25); doc.line(10.5, 285, X1, 285);
+        doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(122, 132, 153);
+        doc.text('MSE Engenharia | Relatorio gerado pelo Portal Passagens', 10.5, 290);
+        doc.text(`Gerado em ${gerado} | Pag. ${i}/${total}`, X1, 290, { align: 'right' });
+      }
       return doc;
     }
     function mobNomeArquivo(obra, dataSel) {
